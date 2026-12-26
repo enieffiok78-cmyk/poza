@@ -1,84 +1,179 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Poza</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-body{font-family:Arial,sans-serif;padding:20px;max-width:420px;margin:auto}
-input,button{width:100%;padding:14px;margin:8px 0;font-size:16px;box-sizing:border-box}
-button{background:#000;color:#fff;border:0;border-radius:8px}
-a{color:blue;cursor:pointer}
+  body{font-family:Arial,sans-serif;margin:0;background:#f5f5f5}
+  header{background:#000;color:#fff;padding:15px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0}
+  header h1{margin:0;font-size:24px}
+  button{background:#000;color:#fff;border:none;padding:12px;border-radius:8px;width:100%;font-size:16px;cursor:pointer}
+  header button{width:auto;background:#fff;color:#000;padding:8px 14px}
+  .container{max-width:500px;margin:auto;padding:15px}
+  input,textarea{width:100%;padding:12px;margin:8px 0;border:1px solid #ccc;border-radius:8px;box-sizing:border-box;font-size:16px}
+  .card{background:#fff;padding:15px;border-radius:12px;margin-bottom:15px}
+  .post img,.post video{width:100%;border-radius:10px;margin-top:10px}
+  .email{color:#555;font-size:14px}
+  .hidden{display:none}
 </style>
 </head>
 <body>
-<div id="app">Loading...</div>
+
+<header>
+  <h1>Poza</h1>
+  <button id="logoutBtn" class="hidden" onclick="logout()">Logout</button>
+</header>
+
+<div class="container">
+
+  <!-- LOGIN / SIGNUP -->
+  <div id="authBox" class="card">
+    <h2>Welcome to Poza</h2>
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <br><br>
+    <button onclick="signup()" style="background:#333">Sign Up</button>
+    <p id="authMsg"></p>
+  </div>
+
+  <!-- APP -->
+  <div id="appBox" class="hidden">
+    <p class="email" id="welcome"></p>
+
+    <div class="card">
+      <textarea id="postText" placeholder="What's happening?" rows="3"></textarea>
+      <input id="postFile" type="file" accept="image/*,video/*,audio/*">
+      <button onclick="createPost()">Post</button>
+      <p id="postMsg"></p>
+    </div>
+
+    <div id="feed"></div>
+  </div>
+
+</div>
 
 <script>
-let url = localStorage.getItem('poza_url') || 'https://qcivaxwoeogpgnqubtbj.supabase.co';
-let key = localStorage.getItem('poza_key') || '';
-const app = document.getElementById('app');
-let sb, mode = 'login';
+const SUPABASE_URL = "PASTE_YOUR_URL_HERE";
+const SUPABASE_KEY = "PASTE_YOUR_ANON_KEY_HERE";
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-function setup(){
-  app.innerHTML = `<h1>Poza Setup</h1>
-  <p>Paste your Supabase publishable key</p>
-  <input id="k" placeholder="sb_publishable_..." value="${key}">
-  <button onclick="save()">Save & Continue</button>`;
-}
-function save(){
-  key = document.getElementById('k').value.trim();
-  localStorage.setItem('poza_url', url);
-  localStorage.setItem('poza_key', key);
-  start();
-}
+let currentUser = null;
 
-async function start(){
-  if(!key) return setup();
-  sb = supabase.createClient(url, key);
-  const {data} = await sb.auth.getSession();
-  if(data.session) home(data.session.user);
-  else auth();
-}
-
-function auth(msg=''){
-  app.innerHTML = `<h1>Poza</h1>
-  <h3>${mode==='signup' ? 'Create Account' : 'Login'}</h3>
-  <p style="color:red">${msg}</p>
-  <input id="email" type="email" placeholder="Email">
-  <input id="pass" type="password" placeholder="Password">
-  <button onclick="go()">${mode==='signup' ? 'Sign Up' : 'Login'}</button>
-  <p>${mode==='signup' 
-    ? 'Already have account? <a onclick="mode=\'login\';auth()">Login</a>' 
-    : 'New here? <a onclick="mode=\'signup\';auth()">Sign Up</a>'}</p>`;
-}
-
-async function go(){
-  let email = document.getElementById('email').value.trim();
-  let password = document.getElementById('pass').value;
-  let r;
-  if(mode==='signup'){
-    r = await sb.auth.signUp({email, password});
-    if(!r.error) return auth('Account created. Now login.');
+async function checkUser(){
+  const { data } = await supabaseClient.auth.getUser();
+  currentUser = data.user;
+  if(currentUser){
+    document.getElementById('authBox').classList.add('hidden');
+    document.getElementById('appBox').classList.remove('hidden');
+    document.getElementById('logoutBtn').classList.remove('hidden');
+    document.getElementById('welcome').innerText = "Welcome, " + currentUser.email;
+    loadPosts();
   } else {
-    r = await sb.auth.signInWithPassword({email, password});
+    document.getElementById('authBox').classList.remove('hidden');
+    document.getElementById('appBox').classList.add('hidden');
+    document.getElementById('logoutBtn').classList.add('hidden');
   }
-  if(r.error) auth(r.error.message);
-  else start();
 }
 
-function home(u){
-  app.innerHTML = `<h1>Poza</h1>
-  <p>Welcome, ${u.email}</p>
-  <button onclick="logout()">Logout</button>`;
+async function signup(){
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  const { error } = await supabaseClient.auth.signUp({email,password});
+  document.getElementById('authMsg').innerText = error ? error.message : "Account created. Now login.";
 }
+
+async function login(){
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  const { error } = await supabaseClient.auth.signInWithPassword({email,password});
+  if(error) document.getElementById('authMsg').innerText = error.message;
+  else checkUser();
+}
+
 async function logout(){
-  await sb.auth.signOut();
-  auth();
+  await supabaseClient.auth.signOut();
+  checkUser();
 }
 
-start();
+async function createPost(){
+  const text = document.getElementById('postText').value;
+  const file = document.getElementById('postFile').files[0];
+  let media_url = null;
+  let media_type = null;
+
+  document.getElementById('postMsg').innerText = "Posting...";
+
+  if(file){
+    const fileName = Date.now() + "_" + file.name;
+    const { error: uploadError } = await supabaseClient.storage
+      .from('posts')
+      .upload(fileName, file);
+
+    if(uploadError){
+      document.getElementById('postMsg').innerText = uploadError.message;
+      return;
+    }
+    const { data } = supabaseClient.storage.from('posts').getPublicUrl(fileName);
+    media_url = data.publicUrl;
+    media_type = file.type;
+  }
+
+  const { error } = await supabaseClient.from('posts').insert([{
+    user_id: currentUser.id,
+    email: currentUser.email,
+    content: text,
+    media_url: media_url,
+    media_type: media_type
+  }]);
+
+  if(error){
+    document.getElementById('postMsg').innerText = error.message;
+  } else {
+    document.getElementById('postText').value = "";
+    document.getElementById('postFile').value = "";
+    document.getElementById('postMsg').innerText = "Posted!";
+    loadPosts();
+  }
+}
+
+async function loadPosts(){
+  const { data, error } = await supabaseClient
+    .from('posts')
+    .select('*')
+    .order('created_at', {ascending:false});
+
+  const feed = document.getElementById('feed');
+  feed.innerHTML = "";
+
+  if(error){
+    feed.innerHTML = "<div class='card'>" + error.message + "</div>";
+    return;
+  }
+
+  data.forEach(post => {
+    let media = "";
+    if(post.media_url && post.media_type?.startsWith('image')){
+      media = `<img src="${post.media_url}">`;
+    } else if(post.media_url && post.media_type?.startsWith('video')){
+      media = `<video controls src="${post.media_url}"></video>`;
+    } else if(post.media_url && post.media_type?.startsWith('audio')){
+      media = `<audio controls src="${post.media_url}" style="width:100%"></audio>`;
+    }
+
+    feed.innerHTML += `
+      <div class="card post">
+        <b>${post.email || 'Poza User'}</b>
+        <p>${post.content || ''}</p>
+        ${media}
+      </div>
+    `;
+  });
+}
+
+checkUser();
 </script>
 </body>
 </html>
