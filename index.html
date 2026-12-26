@@ -169,7 +169,36 @@ async function loadPosts(){
         <p>${post.content || ''}</p>
         ${media}
       </div>
-    `;
+    `<div id="feed" style="display:none; padding:20px;">
+  <h2>Poza Feed</h2>
+  <p>You are logged in!</p>
+  <textarea id="postText" placeholder="Write a post..." style="width:100%;height:80px;"></textarea>
+  <button id="postBtn" style="width:100%;padding:15px;background:black;color:white;">Post</button>
+  <div id="posts"></div>
+  <button onclick="supabase.auth.signOut().then(()=>location.reload())" style="margin-top:20px;">Logout</button>
+</div>
+
+<script>
+async function checkLogin() {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    // hide every login box it can find
+    ['auth','loginSection','authSection','login'].forEach(id=>{
+      const el=document.getElementById(id);
+      if(el) el.style.display='none';
+    });
+    document.querySelectorAll('div').forEach(d=>{
+      if(d.innerText && d.innerText.includes('Welcome to Poza') && d.querySelector('button')) {
+        // only hide the small card, not the whole page
+        if(d.innerText.length < 200) d.style.display='none';
+      }
+    });
+    document.getElementById('feed').style.display='block';
+  }
+}
+checkLogin();
+supabase.auth.onAuthStateChange(()=>checkLogin());
+</script>;
   });
 }
 
